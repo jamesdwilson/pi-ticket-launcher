@@ -1,6 +1,7 @@
 # Pi Ticket Launcher
 
 [![CI](https://github.com/jamesdwilson/pi-ticket-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/jamesdwilson/pi-ticket-launcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/jamesdwilson/pi-ticket-launcher)](https://github.com/jamesdwilson/pi-ticket-launcher/releases)
 [![Pi package](https://img.shields.io/badge/Pi-extension-7057ff)](https://github.com/earendil-works/pi)
 
@@ -69,6 +70,8 @@ flowchart LR
 
 There is no second CLI to learn. The extension runs inside Pi and leaves provider selection and tool permissions with the host session. The public package covers selecting and taking a ticket. It does not install the private portfolio scheduler, supervise idle machines or promise automatic recovery after a crash.
 
-## Development
+## License and contributions
+
+Pi Ticket Launcher is [MIT licensed](LICENSE). Clankers and humans are welcome. For code changes, use test-driven development (TDD): show the failing test first, then make it pass. We follow [NCoC](CODE_OF_CONDUCT.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the local checks and how to report a selection bug. This is an independent community package. Neither the Pi project nor GitHub operates the launcher.

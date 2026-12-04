@@ -1,6 +1,7 @@
 {
   "name": "pi-ticket-launcher",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Preview eligible GitHub issues and request work on one issue in Pi.",
   "type": "module",
   "keywords": [
