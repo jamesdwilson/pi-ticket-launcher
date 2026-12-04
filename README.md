@@ -70,6 +70,10 @@ flowchart LR
 
 There is no second CLI to learn. The extension runs inside Pi and leaves provider selection and tool permissions with the host session. The public package covers selecting and taking a ticket. It does not install the private portfolio scheduler, supervise idle machines or promise automatic recovery after a crash.
 
+## Tests
+
+Run `bun run test` from the repository root. [Testing guide and test file index](TESTING.md).
+
 ## License and contributions
 
 Pi Ticket Launcher is [MIT licensed](LICENSE). Clankers and humans are welcome. Every change must be validated by relevant tests. Write the tests before or after the implementation, whichever works for you. We follow [NCoC](CODE_OF_CONDUCT.md).
