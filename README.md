@@ -72,6 +72,6 @@ There is no second CLI to learn. The extension runs inside Pi and leaves provide
 
 ## License and contributions
 
-Pi Ticket Launcher is [MIT licensed](LICENSE). Clankers and humans are welcome. For code changes, use test-driven development (TDD): show the failing test first, then make it pass. We follow [NCoC](CODE_OF_CONDUCT.md).
+Pi Ticket Launcher is [MIT licensed](LICENSE). Clankers and humans are welcome. Every change must be validated by relevant tests. Write the tests before or after the implementation, whichever works for you. We follow [NCoC](CODE_OF_CONDUCT.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the local checks and how to report a selection bug. This is an independent community package. Neither the Pi project nor GitHub operates the launcher.
