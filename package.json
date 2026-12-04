@@ -1,0 +1,35 @@
+{
+  "name": "pi-ticket-launcher",
+  "version": "0.1.0",
+  "description": "Preview eligible GitHub issues and request work on one issue in Pi.",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "github-issues",
+    "github-projects",
+    "ticket-selection"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/tickets.ts"
+    ]
+  },
+  "files": [
+    "extensions/",
+    "src/commands.mjs",
+    "src/picker.mjs",
+    "USAGE.md",
+    "bin/"
+  ],
+  "scripts": {
+    "test": "node --test src/*-test.mjs"
+  },
+  "bin": {
+    "pi-tickets": "./bin/pi-tickets.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jamesdwilson/pi-ticket-launcher.git"
+  }
+}
