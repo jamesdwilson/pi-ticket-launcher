@@ -12,3 +12,18 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
       - run: bun run test
+  install-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install pinned real Pi
+        run: npm install --global --ignore-scripts @earendil-works/pi-coding-agent@1.6.0
+      - name: Smoke-test user package installation and RPC preview
+        run: python3 test/install-smoke.py
