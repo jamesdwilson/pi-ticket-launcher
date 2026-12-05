@@ -8,16 +8,32 @@ import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/pi-tickets.mjs', import.meta.url));
 const repo = 'example/paper-kites';
+/**
+ * Build an issue for the fake GraphQL response, with no blockers by default.
+ * @param {number} number Issue number in the fixture repository.
+ * @param {...string} labels Label names as returned by GitHub.
+ */
 const issue = (number, ...labels) => ({
-  number, url: `https://github.com/${repo}/issues/${number}`,
-  labels: {totalCount: labels.length, nodes: labels.map(name => ({name}))},
-  blockedBy: {totalCount: 0, nodes: []},
+  number,
+  url: `https://github.com/${repo}/issues/${number}`,
+  labels: {
+    totalCount: labels.length,
+    nodes: labels.map((name) => ({ name })),
+  },
+  blockedBy: { totalCount: 0, nodes: [] },
 });
 
+/**
+ * Run the real CLI against fake gh in a fresh directory for each scenario.
+ * Replacing issues.json changes the next read without touching saved review state.
+ * @param {import('node:test').TestContext} t Owns cleanup even when assertions fail.
+ */
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'ticket-review-'));
-  t.after(() => rm(dir, {recursive: true, force: true}));
-  await writeFile(join(dir, 'gh'), `#!/usr/bin/env node
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(
+    join(dir, 'gh'),
+    `#!/usr/bin/env node
 const fs = require('node:fs');
 const rows = JSON.parse(fs.readFileSync('issues.json'));
 if (process.env.GH_HOST !== 'github.com') process.exit(9);
@@ -28,34 +44,61 @@ if (process.argv[2] === 'project') {
 } else if (process.argv[2] === 'api') {
   console.log(JSON.stringify({data: {repository: {issues: {nodes: rows, totalCount: rows.length, pageInfo: {hasNextPage: false}}}}}));
 } else process.exit(9);
-`, {mode: 0o700});
-  const call = (...args) => spawnSync(process.execPath, [cli, ...args], {
-    cwd: dir, encoding: 'utf8', timeout: 5000,
-    env: {...process.env, PATH: `${dir}:${process.env.PATH}`, GH_HOST: args[0] === 'review' ? 'tickets.invalid' : 'github.com'},
-  });
-  const scan = (...scope) => call('review', 'scan', 'review.json', ...(scope.length ? scope : [repo, '3']));
-  const resolve = token => call('review', 'resolve', 'review.json', repo, '3', token);
+`,
+    { mode: 0o700 },
+  );
+  // Give review a deliberately wrong ambient host: it must pin its own source.
+  /** @param {...string} args User-facing CLI arguments. */
+  const call = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        GH_HOST: args[0] === 'review' ? 'tickets.invalid' : 'github.com',
+      },
+    });
+  /** @param {...string} scope Override the default repo and board for mismatch tests. */
+  const scan = (...scope) =>
+    call(
+      'review',
+      'scan',
+      'review.json',
+      ...(scope.length ? scope : [repo, '3']),
+    );
+  /** @param {string} token Acknowledgment token from a prior scan. */
+  const resolve = (token) =>
+    call('review', 'resolve', 'review.json', repo, '3', token);
   return {
-    set: rows => writeFile(join(dir, 'issues.json'), JSON.stringify(rows)),
-    scan, resolve, state: () => readFile(join(dir, 'review.json'), 'utf8'),
+    /** @param {ReturnType<typeof issue>[] | null} rows Null simulates an outage, not an empty list. */
+    set: (rows) => writeFile(join(dir, 'issues.json'), JSON.stringify(rows)),
+    scan,
+    resolve,
+    state: () => readFile(join(dir, 'review.json'), 'utf8'),
     preview: () => call('preview', repo),
     open: () => call('open', repo),
   };
 }
 
+/**
+ * Decode successful output without swallowing the CLI's error message on failure.
+ * @param {import('node:child_process').SpawnSyncReturns<string>} result CLI result in UTF-8.
+ */
 function output(result) {
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
 
-test('CLI persists skipped review even with no next ticket, without suppressing independent work', async t => {
+test('CLI persists skipped review even with no next ticket, without suppressing independent work', async (t) => {
   const f = await fixture(t);
   await f.set([issue(1, 'on hold')]);
   const held = output(f.scan());
   assert.equal(held.next, null);
   assert.equal(held.status, 'pending');
-  assert.deepEqual(held.skipped, [{id: '1', reason: 'on hold'}]);
-  assert.deepEqual(held.scope, {source: 'github.com', repo, board: '3'});
+  assert.deepEqual(held.skipped, [{ id: '1', reason: 'on hold' }]);
+  assert.deepEqual(held.scope, { source: 'github.com', repo, board: '3' });
   const saved = await f.state();
   assert.deepEqual(output(f.scan()), held);
   assert.equal(await f.state(), saved);
@@ -86,7 +129,7 @@ test('CLI persists skipped review even with no next ticket, without suppressing 
   assert.deepEqual(output(f.scan()), reopened);
 });
 
-test('CLI preserves state on failed reads, distinguishes genuine empty, and rejects old tokens after a round trip', async t => {
+test('CLI preserves state on failed reads, distinguishes genuine empty, and rejects old tokens after a round trip', async (t) => {
   const f = await fixture(t);
   await f.set([]);
   const empty = output(f.scan());
@@ -104,6 +147,8 @@ test('CLI preserves state on failed reads, distinguishes genuine empty, and reje
     assert.equal(failed.stdout, '');
   }
   assert.equal(await f.state(), saved);
+  // A fresh empty read carries the pending review forward. Returning to the
+  // original rows later does not bring the old acknowledgment token back.
   await f.set([]);
   const changed = output(f.scan());
   assert.equal(changed.status, 'pending');
@@ -115,11 +160,16 @@ test('CLI preserves state on failed reads, distinguishes genuine empty, and reje
   assert.equal(output(f.resolve(fresh.token)).status, 'resolved');
 });
 
-test('preview and empty open keep their existing output and do not write review state', async t => {
+test('preview and empty open keep their existing output and do not write review state', async (t) => {
   const f = await fixture(t);
   await f.set([issue(1, 'on hold')]);
-  const expected = {next: null, remaining: [], skipped: [{id: '1', reason: 'on hold'}]};
+  const expected = {
+    next: null,
+    remaining: [],
+    skipped: [{ id: '1', reason: 'on hold' }],
+  };
+  // Empty open uses the same JSON path as preview without launching Pi.
   assert.deepEqual(output(f.preview()), expected);
   assert.deepEqual(output(f.open()), expected);
-  await assert.rejects(f.state(), {code: 'ENOENT'});
+  await assert.rejects(f.state(), { code: 'ENOENT' });
 });
