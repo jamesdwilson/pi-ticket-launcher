@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import { pick } from '../src/picker.mjs';
+import { assessProgress } from '../src/progress.mjs';
+import { readFile } from 'node:fs/promises';
 import { review } from '../src/review.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const [mode, repo, board, ...extra] = process.argv.slice(2);
 const usage = `Usage: pi-tickets preview|open OWNER/REPO [BOARD]
+       pi-tickets progress OWNER/REPO EVIDENCE.json [STALE_MINUTES]
        pi-tickets review scan STATE OWNER/REPO [BOARD]
        pi-tickets review resolve STATE OWNER/REPO [BOARD] TOKEN`;
 /**
@@ -28,7 +31,20 @@ if (mode === '--help') {
   process.exit(0);
 }
 try {
-  if (mode === 'review') {
+  if (mode === 'progress') {
+    const [target, file, minutes = '300', ...rest] = process.argv.slice(3);
+    if (
+      !validScope(target, undefined) ||
+      !file ||
+      rest.length ||
+      !/^[1-9]\d*$/.test(minutes) ||
+      !Number.isSafeInteger(Number(minutes))
+    )
+      badUsage();
+    const evidence = JSON.parse(await readFile(file, 'utf8'));
+    const result = assessProgress(target, evidence, Date.now(), Number(minutes));
+    console.log(JSON.stringify(result, null, 2));
+  } else if (mode === 'review') {
     const [action, file, target, ...args] = process.argv.slice(3);
     if (
       !['scan', 'resolve'].includes(action) ||

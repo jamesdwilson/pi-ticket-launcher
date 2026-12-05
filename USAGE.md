@@ -15,6 +15,33 @@ Install the tagged Git package with `pi install git:github.com/jamesdwilson/pi-t
 
 Use positive numbers for ISSUE and BOARD (the GitHub Project number under OWNER). For example, preview with `/ticket-next example/widgets 3`, then request `/ticket-work example/widgets 42 3`. Repeat the board number to apply the same board restrictions; omitting it checks repository eligibility only. The launcher does not change directories or write to GitHub. A confirmed request starts normal agent work with the current workspace and tools.
 
+## Optional progress check
+
+```sh
+pi-tickets progress example/paper-kites evidence.json
+```
+
+Supply a local JSON array from a source you trust. For example:
+
+```json
+[
+  {
+    "repo": "example/paper-kites",
+    "kind": "action",
+    "issue": 42,
+    "at": "2026-01-12T08:00:00Z",
+    "verified": true
+  },
+  { "repo": "example/paper-kites", "kind": "check" }
+]
+```
+
+Use `action` only for actual ticket work verified by your source. `verified` is the supplier's attestation, not independent verification by the launcher. Use a positive integer issue number and a UTC timestamp as shown (optional three-digit milliseconds). Checks, actions marked `verified: false`, and other repositories are ignored. Matching is case-insensitive.
+
+The JSON result separates `observedAt` (this check's clock) from `latestAction` (the newest matching verified action, regardless of input order; first wins ties). `ageMs` is their difference. At 13:00 UTC on the example date the result is `stale`, even on the first check: the default threshold is 300 minutes inclusive. Pass a positive whole number of minutes after the file to override it. A newer action within the threshold is `recent`; no matching action means `unknown`, with null action and age. These three assessments exit 0. Unreadable or malformed input and invalid or future matching action times are errors, not fresh progress.
+
+This is an observation about the supplied evidence, not a live backlog read, proof of inactivity, or permission to act. It writes no state, contacts no host, and starts no worker.
+
 ## Optional supervisor review state
 
 Use the `pi-tickets` npm bin (or replace `pi-tickets` below with `node bin/pi-tickets.mjs` from the package checkout):

@@ -20,6 +20,7 @@
     "extensions/",
     "src/commands.mjs",
     "src/picker.mjs",
+    "src/progress.mjs",
     "src/review.mjs",
     "src/settled-calls.mjs",
     "USAGE.md",

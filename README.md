@@ -32,6 +32,8 @@ Both accept an optional board number. With no eligible ticket, `open` prints the
 
 Supervisors can opt in to [`pi-tickets review scan` and `review resolve`](USAGE.md#optional-supervisor-review-state) to keep pending review visible across process restarts. An empty launch queue is not proof that review is finished. The review commands never start Pi or grant work.
 
+To check when someone last acted on a ticket, use [`pi-tickets progress`](USAGE.md#optional-progress-check) with an explicit local evidence file. It reports the age of the latest verified action for that repository without contacting GitHub or starting Pi.
+
 ## What gets picked?
 
 Suppose your board looks like this:
