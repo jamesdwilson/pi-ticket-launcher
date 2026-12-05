@@ -1,27 +1,39 @@
 #!/usr/bin/env node
 import { pick } from '../src/picker.mjs';
+import { review } from '../src/review.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const [mode, repo, board, ...extra] = process.argv.slice(2);
-const usage = 'Usage: pi-tickets preview|open OWNER/REPO [BOARD]';
+const usage = `Usage: pi-tickets preview|open OWNER/REPO [BOARD]
+       pi-tickets review scan STATE OWNER/REPO [BOARD]
+       pi-tickets review resolve STATE OWNER/REPO [BOARD] TOKEN`;
+const validScope = (repo, board) => repo && /^[a-z\d][a-z\d-]*\/(?!\.{1,2}$)[\w.-]+$/i.test(repo) &&
+  (board === undefined || /^[1-9]\d*$/.test(board));
+function badUsage() { console.error(usage); process.exit(2); }
 if (mode === '--help') { console.log(usage); process.exit(0); }
-if (!['preview', 'open'].includes(mode) || !repo || !/^[a-z\d][a-z\d-]*\/(?!\.{1,2}$)[\w.-]+$/i.test(repo) ||
-    extra.length || (board !== undefined && !/^[1-9]\d*$/.test(board))) {
-  console.error(usage); process.exit(2);
-}
 try {
-  const result = await pick({ cwd: process.cwd(), queue: {repo, board} });
-  if (mode === 'preview' || !result.next) {
+  if (mode === 'review') {
+    const [action, file, target, ...args] = process.argv.slice(3);
+    if (!['scan', 'resolve'].includes(action) || !file || (action === 'resolve' && !args.length)) badUsage();
+    const resolveToken = action === 'resolve' ? args.pop() : undefined;
+    if (args.length > 1 || !validScope(target, args[0]) || resolveToken === '') badUsage();
+    const result = await review({file, cwd: process.cwd(), repo: target, board: args[0], resolveToken});
     console.log(JSON.stringify(result, null, 2));
   } else {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('open requires an interactive terminal; use preview for scripts');
-    console.error('Selected: ' + result.next.url + '\nIn Pi: /ticket-work ' + repo + ' ' + result.next.id + (board ? ' ' + board : ''));
-    // Never pass issue contents or a model prompt as process input.
-    const extension = fileURLToPath(new URL('../extensions/tickets.ts', import.meta.url));
-    const child = spawnSync('pi', ['-e', extension], {stdio:'inherit'});
-    if (child.error) throw child.error;
-    process.exitCode = child.status ?? 1;
+    if (!['preview', 'open'].includes(mode) || !validScope(repo, board) || extra.length) badUsage();
+    const result = await pick({ cwd: process.cwd(), queue: {repo, board} });
+    if (mode === 'preview' || !result.next) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('open requires an interactive terminal; use preview for scripts');
+      console.error('Selected: ' + result.next.url + '\nIn Pi: /ticket-work ' + repo + ' ' + result.next.id + (board ? ' ' + board : ''));
+      // Never pass issue contents or a model prompt as process input.
+      const extension = fileURLToPath(new URL('../extensions/tickets.ts', import.meta.url));
+      const child = spawnSync('pi', ['-e', extension], {stdio:'inherit'});
+      if (child.error) throw child.error;
+      process.exitCode = child.status ?? 1;
+    }
   }
 } catch (error) {
   console.error(error.message); process.exitCode = 1;

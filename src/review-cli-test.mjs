@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../bin/pi-tickets.mjs', import.meta.url));
+const repo = 'example/paper-kites';
+const issue = (number, ...labels) => ({
+  number, url: `https://github.com/${repo}/issues/${number}`,
+  labels: {totalCount: labels.length, nodes: labels.map(name => ({name}))},
+  blockedBy: {totalCount: 0, nodes: []},
+});
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'ticket-review-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  await writeFile(join(dir, 'gh'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const rows = JSON.parse(fs.readFileSync('issues.json'));
+if (process.env.GH_HOST !== 'github.com') process.exit(9);
+if (rows === null) { console.error('HTTP 503'); process.exit(1); }
+if (process.argv[2] === 'project') {
+  const items = rows.map(x => ({content: {type: 'Issue', repository: 'example/paper-kites', number: x.number}, status: 'Ready'}));
+  console.log(JSON.stringify({items, totalCount: items.length}));
+} else if (process.argv[2] === 'api') {
+  console.log(JSON.stringify({data: {repository: {issues: {nodes: rows, totalCount: rows.length, pageInfo: {hasNextPage: false}}}}}));
+} else process.exit(9);
+`, {mode: 0o700});
+  const call = (...args) => spawnSync(process.execPath, [cli, ...args], {
+    cwd: dir, encoding: 'utf8', timeout: 5000,
+    env: {...process.env, PATH: `${dir}:${process.env.PATH}`, GH_HOST: args[0] === 'review' ? 'tickets.invalid' : 'github.com'},
+  });
+  const scan = (...scope) => call('review', 'scan', 'review.json', ...(scope.length ? scope : [repo, '3']));
+  const resolve = token => call('review', 'resolve', 'review.json', repo, '3', token);
+  return {
+    set: rows => writeFile(join(dir, 'issues.json'), JSON.stringify(rows)),
+    scan, resolve, state: () => readFile(join(dir, 'review.json'), 'utf8'),
+    preview: () => call('preview', repo),
+    open: () => call('open', repo),
+  };
+}
+
+function output(result) {
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('CLI persists skipped review even with no next ticket, without suppressing independent work', async t => {
+  const f = await fixture(t);
+  await f.set([issue(1, 'on hold')]);
+  const held = output(f.scan());
+  assert.equal(held.next, null);
+  assert.equal(held.status, 'pending');
+  assert.deepEqual(held.skipped, [{id: '1', reason: 'on hold'}]);
+  assert.deepEqual(held.scope, {source: 'github.com', repo, board: '3'});
+  const saved = await f.state();
+  assert.deepEqual(output(f.scan()), held);
+  assert.equal(await f.state(), saved);
+  await f.set([issue(1, 'on hold'), issue(2)]);
+  const mixed = output(f.scan());
+  assert.equal(mixed.next.id, '2');
+  assert.deepEqual(mixed.remaining, ['2']);
+  assert.equal(mixed.status, 'pending');
+  assert.notEqual(mixed.token, held.token);
+  assert.match(f.resolve(held.token).stderr, /stale/i);
+  const resolved = output(f.resolve(mixed.token));
+  assert.equal(resolved.status, 'resolved');
+  assert.deepEqual(output(f.resolve(mixed.token)), resolved);
+  assert.deepEqual(output(f.scan()), resolved);
+  // Same selection and skip reason, but different picker input.
+  await f.set([issue(1, 'on hold', 'decoration'), issue(2)]);
+  const stale = f.resolve(mixed.token);
+  assert.notEqual(stale.status, 0);
+  assert.match(stale.stderr, /stale/i);
+  const reopened = output(f.scan());
+  assert.equal(reopened.status, 'pending');
+  assert.notEqual(reopened.token, mixed.token);
+  for (const scope of [[repo, '4'], [repo], ['example/pinwheels', '3']]) {
+    const other = f.scan(...scope);
+    assert.notEqual(other.status, 0);
+    assert.match(other.stderr, /scope/i);
+  }
+  assert.deepEqual(output(f.scan()), reopened);
+});
+
+test('CLI preserves state on failed reads, distinguishes genuine empty, and rejects old tokens after a round trip', async t => {
+  const f = await fixture(t);
+  await f.set([]);
+  const empty = output(f.scan());
+  assert.equal(empty.status, 'clear');
+  assert.equal(empty.next, null);
+  assert.deepEqual(empty.skipped, []);
+  await f.set([issue(1, 'needs review')]);
+  const held = output(f.scan());
+  assert.equal(held.status, 'pending');
+  const saved = await f.state();
+  await f.set(null);
+  for (const failed of [f.scan(), f.resolve(held.token)]) {
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /HTTP 503/);
+    assert.equal(failed.stdout, '');
+  }
+  assert.equal(await f.state(), saved);
+  await f.set([]);
+  const changed = output(f.scan());
+  assert.equal(changed.status, 'pending');
+  assert.deepEqual(changed.skipped, []);
+  await f.set([issue(1, 'needs review')]);
+  assert.match(f.resolve(held.token).stderr, /stale/i);
+  const fresh = output(f.scan());
+  assert.notEqual(fresh.token, held.token);
+  assert.equal(output(f.resolve(fresh.token)).status, 'resolved');
+});
+
+test('preview and empty open keep their existing output and do not write review state', async t => {
+  const f = await fixture(t);
+  await f.set([issue(1, 'on hold')]);
+  const expected = {next: null, remaining: [], skipped: [{id: '1', reason: 'on hold'}]};
+  assert.deepEqual(output(f.preview()), expected);
+  assert.deepEqual(output(f.open()), expected);
+  await assert.rejects(f.state(), {code: 'ENOENT'});
+});

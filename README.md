@@ -30,6 +30,8 @@ node /path/to/pi-ticket-launcher/bin/pi-tickets.mjs open OWNER/REPO
 
 Both accept an optional board number. With no eligible ticket, `open` prints the result and exits without starting Pi. Otherwise it shows the selected issue and the command to take it, then opens Pi. Nothing is submitted until you use the command and confirm. Pi's package installer does not place this optional helper on your shell PATH.
 
+Supervisors can opt in to [`pi-tickets review scan` and `review resolve`](USAGE.md#optional-supervisor-review-state) to keep pending review visible across process restarts. An empty launch queue is not proof that review is finished. The review commands never start Pi or grant work.
+
 ## What gets picked?
 
 Suppose your board looks like this:

@@ -15,4 +15,21 @@ Install the tagged Git package with `pi install git:github.com/jamesdwilson/pi-t
 
 Use positive numbers for ISSUE and BOARD (the GitHub Project number under OWNER). For example, preview with `/ticket-next example/widgets 3`, then request `/ticket-work example/widgets 42 3`. Repeat the board number to apply the same board restrictions; omitting it checks repository eligibility only. The launcher does not change directories or write to GitHub. A confirmed request starts normal agent work with the current workspace and tools.
 
-From the checkout, run `bun run test` to execute the Node tests without GitHub access.
+## Optional supervisor review state
+
+Use the `pi-tickets` npm bin (or replace `pi-tickets` below with `node bin/pi-tickets.mjs` from the package checkout):
+
+```sh
+pi-tickets review scan review-state.json example/paper-kites 3
+pi-tickets review resolve review-state.json example/paper-kites 3 TOKEN
+```
+
+Copy `TOKEN` from the scan only after reviewing that snapshot. Omit `3` from both commands for repository-only selection. Use one state file per GitHub.com repository and optional board, spelling the repository the same way each time. Keep the file in a trusted, persistent directory that already exists, outside tracked project files. Run commands serially with a single writer.
+
+- `scan` prints JSON and atomically records the observed snapshot. Check `status` independently of `next`: `pending` means review is outstanding even if `next` is null, and it can coexist with an eligible ticket. Any public picker skip can trigger review. `clear` means no skipped tickets or carried review were observed, not that work or review elsewhere is finished.
+- `resolve` acknowledges the whole current snapshot locally, not an individual issue. It re-reads the source and rejects stale tokens. An observed change replaces the token and opens review if there are skips; an already pending review stays pending even if the new `skipped` list is empty. The list describes the current read, not historical skips. Repeating an unchanged scan or a successful resolution with the same token is safe.
+- Source read errors exit nonzero and leave the last saved observation intact. Retry the command after the source recovers; do not interpret an error or an old state file as a fresh result. A stale resolution attempt can record the newly observed snapshot, but never resolves it; scan again before acknowledging it.
+
+The guarantee is limited to observed picker inputs and decisions and to state retained across process restarts. This does not track edits the picker cannot see (such as issue body changes), changes that happen and revert between reads, or provide a transactional GitHub snapshot. The helper does not grant permission, change GitHub, monitor in the background, or start Pi. `preview` and `open` neither read nor write review state.
+
+From the checkout, run `npm test` to execute the Node tests without GitHub access.

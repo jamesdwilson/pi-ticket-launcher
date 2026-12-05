@@ -6,8 +6,9 @@ const exec=promisify(execFile);
 const repoRE=/^[\w.-]+\/[\w.-]+$/;
 const norm=v=>String(v??'').trim().toLowerCase();
 const priority=v=>({urgent:0,high:1,medium:2,normal:2,low:3}[norm(v)]??(/^(?:p)?\d+$/.test(norm(v))?Number(norm(v).replace(/^p/,'')):Infinity));
-export async function gh(args){
- const r=await exec('gh',args,{timeout:25000,maxBuffer:16*1024*1024,env:{...process.env,GH_PROMPT_DISABLED:'1'}});
+export async function gh(args,{host}={}){
+ if(host&&args[0]==='api')args=[...args,'--hostname',host];
+ const r=await exec('gh',args,{timeout:25000,maxBuffer:16*1024*1024,env:{...process.env,GH_PROMPT_DISABLED:'1',...(host?{GH_HOST:host}:{})}});
  return JSON.parse(r.stdout);
 }
 export async function source(c,api=gh){

@@ -17,6 +17,7 @@ This runs every `src/*-test.mjs` file using Node's built-in test runner. [GitHub
 | What happens when someone previews, confirms or cancels a ticket, or the ticket gains a hold after preview | [commands-test.mjs](src/commands-test.mjs) |
 | Which ticket wins when priorities, sequence, dependencies, holds or allowed scope differ | [picker-test.mjs](src/picker-test.mjs) |
 | What happens when GitHub returns incomplete data, a read times out, or a saved ticket becomes ineligible before resume | [picker-fault-test.mjs](src/picker-fault-test.mjs) |
+| Whether separate CLI runs preserve pending review, reject stale resolution, and distinguish a failed read from an empty queue | [review-cli-test.mjs](src/review-cli-test.mjs) (synthetic `gh` and temporary state) |
 
 To run just one file, pass its path to Node. For example:
 
