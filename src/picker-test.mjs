@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { choose, source } from './picker.mjs';
+import { rank as choose, source } from './picker.mjs';
 import { decision } from './queue-run.mjs';
 
 /**

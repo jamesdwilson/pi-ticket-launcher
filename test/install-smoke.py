@@ -246,6 +246,7 @@ def main() -> None:
                         "nodes": [
                             {
                                 "number": 42,
+                                "updatedAt": "2024-01-01T00:00:00Z",
                                 "url": URL,
                                 "labels": {"totalCount": 1, "nodes": [{"name": "P1"}]},
                                 "blockedBy": {"totalCount": 0, "nodes": []},
@@ -277,7 +278,10 @@ def main() -> None:
         fake.chmod(0o755)
         # Deliberately do not inherit credentials, NODE_OPTIONS, proxy settings,
         # provider configuration, or the operator's Pi profile.
+        inventory = base / 'inventories.json'
+        inventory.write_text(json.dumps({'42': {'url': URL, 'revision': '2024-01-01T00:00:00Z', 'complete': True, 'criteria': [{'id':'sample','state':'open'}]}}))
         env = {
+            'PI_TICKET_INVENTORIES': str(inventory),
             "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", os.defpath),
             "HOME": str(home),
             "PI_CODING_AGENT_DIR": str(agent),

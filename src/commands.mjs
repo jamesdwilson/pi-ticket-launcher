@@ -31,8 +31,14 @@ export function registerTickets(pi, read = pick) {
         const board = numbers[Number(work)];
         const config = { cwd: ctx.cwd, queue: { repo, board } };
         if (!work) {
-          const { next } = await read(config);
-          ctx.ui.notify(next?.url ?? 'No eligible issue.', 'info');
+          const { next, unresolved } = await read(config);
+          ctx.ui.notify(
+            next?.url ??
+              (unresolved?.length
+                ? 'Criterion review required; no assignable issue.'
+                : 'No eligible issue.'),
+            'info',
+          );
           return;
         }
         const issue = numbers[0];
@@ -44,6 +50,7 @@ export function registerTickets(pi, read = pick) {
         const { next } = await read(config, { allowed: [issue] });
         if (
           next?.id !== issue ||
+          !next.work?.length ||
           next.url.toLowerCase() !== url.toLowerCase()
         ) {
           throw Error(`Requested issue is not eligible: ${url}`);
@@ -51,7 +58,7 @@ export function registerTickets(pi, read = pick) {
         // The user or another extension could have started a turn while we were waiting.
         if (!ctx.isIdle()) throw Error('Session became busy; retry when idle.');
         pi.sendUserMessage(
-          `Work only on ${url} in this session. Do not start another issue.`,
+          `Work only on ${url} in this session. Remaining criteria only: ${JSON.stringify(next.work)}. Preserve all holds. Do not start another issue.`,
         );
       },
     });

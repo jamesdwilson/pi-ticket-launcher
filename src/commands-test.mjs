@@ -18,6 +18,7 @@ function harness() {
   const rows = ['1', '2'].map((id) => ({
     id,
     rank: +id,
+    revision: 'fixture',
     blockers: [],
     url: `https://github.com/o/r/issues/${id}`,
   }));
@@ -31,7 +32,21 @@ function harness() {
     // Use the real selector so a work request must pass the same scope checks.
     (config, policy) => {
       reads.push(config.queue);
-      return choose(rows, policy);
+      const inventories = Object.fromEntries(
+        rows.map((r) => [
+          r.id,
+          {
+            url: r.url,
+            revision: 'fixture',
+            complete: true,
+            criteria: [
+              { id: 'finished sample', state: 'done', evidence: 'review#1' },
+              { id: 'remaining sample', state: 'open' },
+            ],
+          },
+        ]),
+      );
+      return choose(rows, { ...policy, inventories });
     },
   );
   const ctx = {
@@ -58,7 +73,7 @@ test('preview sends nothing; work selects the exact lower-ranked issue on the sp
   assert.deepEqual(h.reads, Array(2).fill({ repo: 'o/r', board: '3' }));
   assert.deepEqual(h.prompts, [h.rows[1].url]);
   assert.deepEqual(h.sent, [
-    `Work only on ${h.rows[1].url} in this session. Do not start another issue.`,
+    `Work only on ${h.rows[1].url} in this session. Remaining criteria only: ["remaining sample"]. Preserve all holds. Do not start another issue.`,
   ]);
 });
 

@@ -4,6 +4,7 @@ import { pick } from './picker.mjs';
  * @typedef {object} ReviewedScope The selection limits supplied by a reviewed admission.
  * @property {readonly string[] | 'project'} allowed Specific ticket IDs or the entire project.
  * @property {Readonly<Record<string, string>>} held Written, nonblank hold reasons by ID.
+ * @property {Record<string,import('./criteria.mjs').Inventory>} [inventories] Current criterion reviews by ID.
  * @property {number} limit Maximum distinct tickets to handle (1–100).
  */
 
@@ -87,7 +88,7 @@ export async function decision(
     gate();
     let result;
     try {
-      result = await reader(c, { allowed: q.allowed, held: q.held, visited });
+      result = await reader(c, { ...q, visited });
     } catch (e) {
       // Repeat only the ticket-source read. Never repeat worker submission or tool effects.
       const msg =
@@ -114,13 +115,21 @@ export async function decision(
 
 /**
  * Render the handoff text for a single ticket. The caller supplies the admission separately.
- * @param {{url: string}} x Selected ticket (only its URL is included).
+ * @param {{url: string, work?: string[]}} x Selected ticket (only its URL is included).
  * @returns {string}
  */
 export function instruction(x) {
+  if (
+    !Array.isArray(x.work) ||
+    !x.work.length ||
+    !x.work.every((id) => typeof id === 'string' && id.trim())
+  )
+    throw Error('Reviewed open criteria required for assignment');
   return (
     'Current ticket selected by the project queue: ' +
     x.url +
+    '. Remaining criteria only: ' +
+    JSON.stringify(x.work) +
     '. Work only within the admission below and all product holds. Read the latest handback before any write; if it is stale, held, already fulfilled or unauthorised, record the reason and mark this ticket blocked or done. Do not work other tickets yourself. Use work_loop ready only for unfinished work on this ticket; done or blocked advances the queue. A project-wide pause uses paused.'
   );
 }
@@ -157,7 +166,11 @@ export async function verifyQueueResume(c, p, state, reader = pick) {
     visited.slice(0, -1),
     reader,
   );
-  if (d.next?.id !== id || d.next.url !== state.queueCurrent.url)
+  if (
+    d.next?.id !== id ||
+    d.next.url !== state.queueCurrent.url ||
+    JSON.stringify(d.next.work) !== JSON.stringify(state.queueCurrent.work)
+  )
     throw Error(
       'Saved ticket is no longer eligible; reconcile before resuming',
     );

@@ -15,6 +15,7 @@ const repo = 'example/paper-kites';
  */
 const issue = (number, ...labels) => ({
   number,
+  updatedAt: '2024-01-01T00:00:00Z',
   url: `https://github.com/${repo}/issues/${number}`,
   labels: {
     totalCount: labels.length,
@@ -56,6 +57,7 @@ if (process.argv[2] === 'project') {
       timeout: 5000,
       env: {
         ...process.env,
+        PI_TICKET_INVENTORIES: join(dir, 'inventories.json'),
         PATH: `${dir}:${process.env.PATH}`,
         GH_HOST: args[0] === 'review' ? 'tickets.invalid' : 'github.com',
       },
@@ -71,12 +73,36 @@ if (process.argv[2] === 'project') {
   /** @param {string} token Acknowledgment token from a prior scan. */
   const resolve = (token) =>
     call('review', 'resolve', 'review.json', repo, '3', token);
+  const inventories = {
+    1: {
+      url: issue(1).url,
+      revision: issue(1).updatedAt,
+      complete: true,
+      criteria: [
+        {
+          id: 'first sample',
+          state: 'blocked',
+          blocker: 'requires material approval',
+        },
+      ],
+    },
+    2: {
+      url: issue(2).url,
+      revision: issue(2).updatedAt,
+      complete: true,
+      criteria: [{ id: 'second sample', state: 'open' }],
+    },
+  };
+  await writeFile(join(dir, 'inventories.json'), JSON.stringify(inventories));
   return {
     /** @param {ReturnType<typeof issue>[] | null} rows Null simulates an outage, not an empty list. */
     set: (rows) => writeFile(join(dir, 'issues.json'), JSON.stringify(rows)),
     scan,
     resolve,
     state: () => readFile(join(dir, 'review.json'), 'utf8'),
+    /** @param {unknown} data Reviewed inventories for the next fresh read. */
+    inventory: (data) =>
+      writeFile(join(dir, 'inventories.json'), JSON.stringify(data)),
     preview: () => call('preview', repo),
     open: () => call('open', repo),
   };
@@ -90,6 +116,36 @@ function output(result) {
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
+
+test('CLI refuses a whole-snapshot acknowledgment for missing or stale criterion proof', async (t) => {
+  const f = await fixture(t);
+  const row = issue(2);
+  const criteria = [
+    { id: 'render', state: 'done', evidence: 'artifact#render' },
+    { id: 'publish', state: 'open' },
+  ];
+  const record = {
+    url: row.url,
+    revision: row.updatedAt,
+    complete: true,
+    criteria,
+  };
+  await f.set([row]);
+  await f.inventory({ 2: record });
+  assert.deepEqual(output(f.preview()).next.work, ['publish']);
+  for (const inventories of [{}, { 2: { ...record, revision: 'older' } }]) {
+    await f.inventory(inventories);
+    const pending = output(f.scan());
+    assert.equal(pending.next, null);
+    assert.deepEqual(pending.unresolved, ['2']);
+    assert.match(f.resolve(pending.token).stderr, /unaccounted/i);
+  }
+  criteria[1] = { id: 'publish', state: 'done', evidence: 'artifact#release' };
+  await f.inventory({ 2: record });
+  const accounted = output(f.scan());
+  assert.deepEqual(accounted.unresolved, []);
+  assert.equal(output(f.resolve(accounted.token)).status, 'resolved');
+});
 
 test('CLI persists skipped review even with no next ticket, without suppressing independent work', async (t) => {
   const f = await fixture(t);
@@ -166,6 +222,8 @@ test('preview and empty open keep their existing output and do not write review 
   const expected = {
     next: null,
     remaining: [],
+    unresolved: [],
+    revisions: { 1: issue(1).updatedAt },
     skipped: [{ id: '1', reason: 'on hold' }],
   };
   // Empty open uses the same JSON path as preview without launching Pi.

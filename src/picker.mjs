@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { screen } from './criteria.mjs';
+
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -12,6 +14,7 @@ import { promisify } from 'node:util';
 /**
  * @typedef {object} TicketRef The identity shown to the operator, without issue contents.
  * @property {string} id GitHub issue number as text, or a local Markdown filename.
+ * @property {string[]} [work] Only these reviewed open criteria may be assigned.
  * @property {string} url Canonical issue URL or absolute local file path.
  */
 
@@ -21,6 +24,7 @@ import { promisify } from 'node:util';
 
 /**
  * @typedef {object} TicketSignals Signals used for ordering and exclusion.
+ * @property {string} [revision] Current ticket revision.
  * @property {number} rank Source order used when priority and sequence tie.
  * @property {string[]} [labels] Normalized label names; a missing list supplies no label hold.
  * @property {string[]} blockers URLs of dependencies that aren't closed.
@@ -37,11 +41,13 @@ import { promisify } from 'node:util';
  * @typedef {object} SelectionPolicy Additional restrictions supplied by the caller, not by GitHub.
  * @property {readonly string[] | 'project'} [allowed] Explicit ticket IDs, or no per-ID restriction for a project.
  * @property {Readonly<Record<string, string>>} [held] Written hold reasons keyed by ticket ID.
+ * @property {Record<string,import('./criteria.mjs').Inventory>} [inventories] Reviewed criterion inventories.
  * @property {readonly string[]} [visited] IDs already handled under this admission.
  */
 
 /**
  * @typedef {object} Selection Result of ranking and screening one complete source read.
+ * @property {string[]} [unresolved] Open or unaccounted requirements, irrespective of admission.
  * @property {TicketRef | null} next First eligible ticket, if any.
  * @property {string[]} remaining All eligible IDs in order, including next.
  * @property {{id: string, reason: string}[]} skipped First exclusion reason for each ineligible ticket.
@@ -73,6 +79,7 @@ import { promisify } from 'node:util';
 
 /**
  * @typedef {object} IssueNode Expected GraphQL fields for one open issue.
+ * @property {string} [updatedAt] Issue revision timestamp.
  * @property {number} number Issue number in the queried repository.
  * @property {string} url Canonical issue URL.
  * @property {{totalCount: number, nodes: {name: string}[]}} labels Label connection; count detects truncation.
@@ -146,15 +153,20 @@ export async function source(c, api = gh) {
         .map((x) => x.name)
         .filter((x) => /^[\w-]+\.md$/.test(x))
         .sort();
-    return files.map((x, i) => ({
-      id: x,
-      url: path.join(folder, x),
-      rank: i,
-      labels: [],
-      blockers: [],
-      status: 'local',
-      local: true,
-    }));
+    return Promise.all(
+      files.map(async (x, i) => ({
+        revision: (
+          await fs.lstat(path.join(folder, x), { bigint: true })
+        ).ctimeNs.toString(),
+        id: x,
+        url: path.join(folder, x),
+        rank: i,
+        labels: [],
+        blockers: [],
+        status: 'local',
+        local: true,
+      })),
+    );
   }
   // Keep the existing repository validation at the wire boundary. The assertion
   // describes the string input contract; it does not coerce the caller's value.
@@ -220,7 +232,7 @@ export async function source(c, api = gh) {
     const seen = new Set();
     do {
       const query =
-        'query($owner:String!,$repo:String!,$cursor:String){repository(owner:$owner,name:$repo){issues(first:75,states:OPEN,after:$cursor){totalCount pageInfo{endCursor hasNextPage} nodes{number url labels(first:100){totalCount nodes{name}} blockedBy(first:100){totalCount nodes{state url}}}}}}';
+        'query($owner:String!,$repo:String!,$cursor:String){repository(owner:$owner,name:$repo){issues(first:75,states:OPEN,after:$cursor){totalCount pageInfo{endCursor hasNextPage} nodes{number url updatedAt labels(first:100){totalCount nodes{name}} blockedBy(first:100){totalCount nodes{state url}}}}}}';
       const r = /** @type {GraphQLResponse} */ (
         await api([
           'api',
@@ -289,6 +301,9 @@ export async function source(c, api = gh) {
       labels = x.labels.nodes.map((l) => norm(l.name));
     return {
       id: String(x.number),
+      revision: Number.isFinite(Date.parse(x.updatedAt ?? ''))
+        ? x.updatedAt
+        : undefined,
       url: x.url,
       labels,
       blockers: x.blockedBy.nodes
@@ -312,7 +327,7 @@ export async function source(c, api = gh) {
  * @param {SelectionPolicy} [policy] Caller-supplied restrictions.
  * @returns {Selection}
  */
-export function choose(rows, { allowed, held = {}, visited = [] } = {}) {
+export function rank(rows, { allowed, held = {}, visited = [] } = {}) {
   if (allowed !== undefined && allowed !== 'project' && !Array.isArray(allowed))
     throw Error('Bad queue scope');
   const skipped = [],
@@ -369,6 +384,11 @@ export function choose(rows, { allowed, held = {}, visited = [] } = {}) {
   };
 }
 
+/** @param {readonly TicketRow[]} rows @param {SelectionPolicy} [policy] */
+export function choose(rows, policy = {}) {
+  return screen(rows, rank(rows, policy), policy.inventories ?? {});
+}
+
 /**
  * Take a fresh source read and apply the caller's selection policy.
  * @param {SourceConfig} c Source configuration.
@@ -376,5 +396,12 @@ export function choose(rows, { allowed, held = {}, visited = [] } = {}) {
  * @returns {Promise<Selection>}
  */
 export async function pick(c, policy) {
-  return choose(await source(c), policy);
+  const inventories = policy?.inventories ?? (await readInventories());
+  return choose(await source(c), { ...policy, inventories });
+}
+
+/** Operator-supplied review only; never load policy or authority from a ticket. */
+export async function readInventories() {
+  const file = process.env.PI_TICKET_INVENTORIES;
+  return file ? (JSON.parse(await fs.readFile(file, 'utf8')) ?? {}) : {};
 }

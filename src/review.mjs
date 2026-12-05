@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { choose, gh, source } from './picker.mjs';
+import { choose, gh, source, readInventories } from './picker.mjs';
 
 /**
  * @typedef {object} ReviewScope Identity of the source a state file belongs to.
@@ -108,9 +108,10 @@ export async function review({ file, cwd, repo, board, resolveToken }) {
   );
   // Canonicalize row order before hashing; hash inputs as well as the visible decision.
   rows.sort((a, b) => a.id.localeCompare(b.id));
-  const choice = choose(rows);
+  const inventories = await readInventories();
+  const choice = choose(rows, { inventories });
   const snapshot = createHash('sha256')
-    .update(JSON.stringify({ scope, rows, choice }))
+    .update(JSON.stringify({ scope, rows, choice, inventories }))
     .digest('hex');
   const changed = prior?.snapshot !== snapshot;
   /** @type {ReviewRecord} */
@@ -132,6 +133,8 @@ export async function review({ file, cwd, repo, board, resolveToken }) {
   if (resolveToken !== undefined) {
     if (changed || resolveToken !== record.token)
       throw Error('Stale review token; scan again');
+    if (choice.unresolved?.some((id) => !choice.remaining.includes(id)))
+      throw Error('Unaccounted skipped criteria; current review required');
     if (record.status === 'clear') throw Error('No pending review to resolve');
     if (record.status === 'pending') {
       record.status = 'resolved';

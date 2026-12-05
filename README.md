@@ -17,21 +17,25 @@ That’s why the launcher shows its reasoning in terms I can check against the b
 
 ## Quick start
 
-Review the source, then install the tagged package into [Pi](https://github.com/earendil-works/pi):
+Use the criterion-gated `main` branch, not the older ungated release. Once the gate is on `main`, review that source and install it into [Pi](https://github.com/earendil-works/pi). Remove any older installation of the launcher first. From the target project:
 
 ```sh
-pi install git:github.com/jamesdwilson/pi-ticket-launcher@v0.1.0
+pi install git:github.com/jamesdwilson/pi-ticket-launcher@main
+export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
+pi
 ```
 
-Use a new Pi session or run `/reload`. For a first read-only look, type `/ticket-next OWNER/REPO` in Pi. GitHub selection uses [GitHub CLI](https://cli.github.com/); run `gh auth status` first. The account must be able to read the target repository and, if configured, its project board. Do not put a token in the project config.
+Point the export at an existing [review JSON file](USAGE.md#required-criterion-review) and start Pi from that shell so it inherits the inventory. For a first read-only look, type `/ticket-next OWNER/REPO` in Pi. GitHub selection uses [GitHub CLI](https://cli.github.com/); run `gh auth status` first. The account must be able to read the target repository and, if configured, its project board. Do not put a token in the project config.
 
 From the matching project checkout, use `/ticket-work OWNER/REPO ISSUE` to take one specific issue. Pi asks for confirmation and reads eligibility again before sending work to the current session. [See command examples, including GitHub Projects boards.](USAGE.md)
 
 ### Optional shell helper
 
-Already in Pi? Skip this part. From a terminal, the helper can print the ranked decision as JSON or bring up Pi interactively. Point it at this package checkout; keep your working directory in the target project.
+Already in Pi? Skip this part. From a terminal, the helper can print the ranked decision as JSON or bring up Pi interactively. Point it at a checkout of the same gated `main` revision; keep your working directory in the target project.
 
 ```sh
+# In the same shell for preview, open, and the Pi session that open starts:
+export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
 node /path/to/pi-ticket-launcher/bin/pi-tickets.mjs preview OWNER/REPO
 node /path/to/pi-ticket-launcher/bin/pi-tickets.mjs open OWNER/REPO
 ```

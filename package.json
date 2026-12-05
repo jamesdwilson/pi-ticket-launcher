@@ -19,6 +19,7 @@
   "files": [
     "extensions/",
     "src/commands.mjs",
+    "src/criteria.mjs",
     "src/picker.mjs",
     "src/progress.mjs",
     "src/review.mjs",

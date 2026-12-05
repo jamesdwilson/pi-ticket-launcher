@@ -2,18 +2,36 @@
 
 Library consumers may import `settledCalls` from `pi-ticket-launcher/src/settled-calls.mjs` to audit a complete slice of a single owner's tool history. Pass calls `{generation,entry,callId,name}`, completed model tool tasks `{id,owner,assistant,callId,result}`, and result messages `{entry,task,name,callId,isError}`. Numeric IDs share one increasing sequence. It returns the matched evidence or throws on missing, duplicate or inconsistent links; supply **all** records, not just successful calls. This proves bookkeeping only: a failed tool may already have changed external state. It neither authorises work nor starts a session.
 
-To try the checkout without installing it, launch interactive Pi in the workspace where you intend to work:
+Use the criterion-gated `main` branch once the gate is on `main`; the older tagged release has no criterion gate. Remove any older installation of this launcher, review the source, then run these commands from the workspace where you intend to work:
 
 ```sh
-pi -e /absolute/path/to/pi-ticket-launcher/extensions/tickets.ts
+pi install git:github.com/jamesdwilson/pi-ticket-launcher@main
+export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
+pi
 ```
 
-Install the tagged Git package with `pi install git:github.com/jamesdwilson/pi-ticket-launcher@v0.1.0` and start Pi normally. The optional shell helper is described in the README. Use an existing `gh` installation with read access to the GitHub repository and, if specified, its project. Neither command takes a token or changes the session's provider.
+Use an existing [review JSON file](#required-criterion-review). Run preview, open, and Pi from the shell with that export; repeat the export in any new shell. To try a checkout of the same gated revision **instead of installing**, start `pi -e /absolute/path/to/pi-ticket-launcher/extensions/tickets.ts` with the same environment. The optional shell helper is described in the README. Use an existing `gh` installation with read access to the GitHub repository and, if specified, its project. Neither command takes a token or changes the session's provider.
 
 - `/ticket-next OWNER/REPO [BOARD]` displays the highest-ranked eligible open issue, or reports that none is eligible. It does not start a turn or reserve the issue.
 - `/ticket-work OWNER/REPO ISSUE [BOARD]` asks for confirmation in an idle interactive session. After confirmation it reads the queue again. Only if that exact issue is eligible does it submit a user request for that issue to the current session. Cancel to submit nothing. It never advances to another ticket.
 
 Use positive numbers for ISSUE and BOARD (the GitHub Project number under OWNER). For example, preview with `/ticket-next example/widgets 3`, then request `/ticket-work example/widgets 42 3`. Repeat the board number to apply the same board restrictions; omitting it checks repository eligibility only. The launcher does not change directories or write to GitHub. A confirmed request starts normal agent work with the current workspace and tools.
+
+## Required criterion review
+
+Run `pi-tickets preview OWNER/REPO [BOARD]` to see issue IDs, source `revisions` (GitHub `updatedAt`), and `unresolved`. Inspect the actual requirements and latest handback yourself. Set `PI_TICKET_INVENTORIES` to the absolute path of your trusted review JSON before running Pi or the CLI. For example:
+
+```json
+{"42":{"url":"https://github.com/example/widgets/issues/42","revision":"2026-01-12T08:00:00Z","complete":true,"criteria":[
+  {"id":"render the sample","state":"done","evidence":"review-17#sample-render"},
+  {"id":"check print alignment","state":"open"},
+  {"id":"publish the print","state":"blocked","blocker":"Print operator must approve the proof"}
+]}}
+```
+
+`complete` attests that this is the **whole inventory**, not that the work is complete. Use unique descriptive IDs. Each `done` or `blocked` row needs its own specific evidence locator (`artifact#section` or `sha256:` plus 64 lowercase hex digits) or blocker. Only `open` IDs reach the assignment, subject to the normal holds and confirmation. Missing, inconsistent or stale review never authorizes work. No `next` with nonempty `unresolved` is not exhaustion. `review resolve` cannot dispose of an unresolved skipped issue. An empty unresolved set means accounted for in this source read, not product acceptance.
+
+The launcher compares source identity/revision and validates the record shape, not the meaning of issue text or the truth of evidence. It cannot find a requirement omitted by a reviewer or detect independent artifact changes. Re-review rather than copying an old inventory to a new revision. Keep evidence out of version control; only reviewed criterion IDs go into the work message.
 
 ## Optional progress check
 
@@ -57,6 +75,6 @@ Copy `TOKEN` from the scan only after reviewing that snapshot. Omit `3` from bot
 - `resolve` acknowledges the whole current snapshot locally, not an individual issue. It re-reads the source and rejects stale tokens. An observed change replaces the token and opens review if there are skips; an already pending review stays pending even if the new `skipped` list is empty. The list describes the current read, not historical skips. Repeating an unchanged scan or a successful resolution with the same token is safe.
 - Source read errors exit nonzero and leave the last saved observation intact. Retry the command after the source recovers; do not interpret an error or an old state file as a fresh result. A stale resolution attempt can record the newly observed snapshot, but never resolves it; scan again before acknowledging it.
 
-The guarantee is limited to observed picker inputs and decisions and to state retained across process restarts. This does not track edits the picker cannot see (such as issue body changes), changes that happen and revert between reads, or provide a transactional GitHub snapshot. The helper does not grant permission, change GitHub, monitor in the background, or start Pi. `preview` and `open` neither read nor write review state.
+The guarantee is limited to observed picker inputs and decisions and to state retained across process restarts. This does not track edits the picker cannot see (such as changes to external evidence), changes that happen and revert between reads, or provide a transactional GitHub snapshot. The helper does not grant permission, change GitHub, monitor in the background, or start Pi. `preview` and `open` neither read nor write review state.
 
 From the checkout, run `npm test` to execute the Node tests without GitHub access.

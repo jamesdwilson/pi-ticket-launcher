@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { source, choose } from './picker.mjs';
+import { source, rank as choose } from './picker.mjs';
 import { decision } from './queue-run.mjs';
 
 // These readers don't use the filesystem or real gh. Keep the admission fixtures

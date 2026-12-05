@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { choose } from './picker.mjs';
+import { rank as choose } from './picker.mjs';
 
 // Give every card the same ready status so only the reviewed policy can exclude it.
 const rows = ['lantern', 'ribbon', 'kite', 'balloon'].map((id, rank) => ({
@@ -17,7 +17,7 @@ const scope = {
   allowed: ['lantern', 'ribbon', 'kite'],
   held: {
     lantern: 'Needs a fixture from the illustrator',
-    ribbon: 'Manual sample already accepted',
+    ribbon: 'Material approval required for this ticket',
   },
 };
 test('a ready card does not cancel a written hold; examine the remaining permitted slices', () => {
