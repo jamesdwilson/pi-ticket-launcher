@@ -7,6 +7,14 @@
 
 Give Pi a GitHub backlog and a scope of work. The launcher picks the highest-priority eligible issue and tells you why it skipped the others. A ticket waiting for review can stay at the top of your board without holding up an independent fix.
 
+## Why I built this
+
+On a good day, I could give Pi a project and come back to finished work. On a bad day, I’d ask what it was working on and find out it had been idle for hours. I’d already put the work in GitHub and ordered the tickets. Somehow I was back in chat, picking the next one by hand.
+
+The frustrating case was a ticket waiting for my review. I wanted that change to wait. I also wanted Pi to notice the independent fix two rows down. If that fix was in scope, why did I have to come back and point at it? And if nothing could move, I wanted to know which decision was mine to make.
+
+That’s why the launcher shows its reasoning in terms I can check against the board: which ticket it picked, which ones it skipped, and why. If it can’t read GitHub, it says so. When I ask how long it’s been since work moved, the clock runs from the last verified action on a ticket. Checking the queue again doesn’t reset it. That gives me enough information to step in when I’m needed and stay out of the way when I’m not.
+
 ## Quick start
 
 Review the source, then install the tagged package into [Pi](https://github.com/earendil-works/pi):
@@ -34,6 +42,17 @@ Supervisors can opt in to [`pi-tickets review scan` and `review resolve`](USAGE.
 
 To check when someone last acted on a ticket, use [`pi-tickets progress`](USAGE.md#optional-progress-check) with an explicit local evidence file. It reports the age of the latest verified action for that repository without contacting GitHub or starting Pi.
 
+```mermaid
+flowchart TD
+    P[Read local evidence for the repository] --> V{Valid input?}
+    V -- No --> E[Report an error]
+    V -- Yes --> A{Any verified ticket action?}
+    A -- No --> U[Unknown]
+    A -- Yes --> T{Age of latest action at or above threshold?}
+    T -- Yes --> S[Stale]
+    T -- No --> R[Recent]
+```
+
 ## What gets picked?
 
 Suppose your board looks like this:
@@ -48,13 +67,13 @@ The result is **#23**. Reordering the rows never clears a hold or grants permiss
 
 ```mermaid
 flowchart TD
-    A[Read open issues and optional project board] --> B{Complete data?}
+    A[Read GitHub issues and optional board] --> B{Complete data?}
     B -- No --> E[Report a source error]
-    B -- Yes --> C[Check scope, dependencies, holds and board status]
-    C --> D{Any eligible tickets?}
-    D -- No --> F[Report exclusions without starting work]
-    D -- Yes --> G[Sort by priority, sequence, board rank and ID]
-    G --> H[Return selected issue and skip reasons]
+    B -- Yes --> C[Sort by priority, sequence, source order and ID]
+    C --> D[Check each issue against scope, holds, dependencies and status]
+    D --> F{Any eligible issues?}
+    F -- Yes --> G[Return the first eligible issue and reasons for skips]
+    F -- No --> H[Return no selection and reasons for skips]
 ```
 
 Board-backed selection recognises Todo, Ready and In Progress. An issue missing from the configured board is excluded. Without a board, the picker can use priority labels such as `P0` and `P1`. The reader checks pagination and rejects partial or redacted responses; it does not treat a failed read as an empty backlog.
@@ -62,14 +81,17 @@ Board-backed selection recognises Todo, Ready and In Progress. An issue missing 
 ## Where the extension fits
 
 ```mermaid
-flowchart LR
-    U[Person in a Pi session] --> X[Preview or take a ticket]
-    X --> P[Shared ticket picker]
-    P --> GH[GitHub via gh]
-    P --> R[Show the eligible ticket]
-    R --> C{Person confirms work?}
-    C -- Yes --> W[Continue in the current Pi session]
-    C -- No --> N[Leave session unchanged]
+flowchart TD
+    P["/ticket-next"] --> R[Read the queue and show the next eligible issue, if any]
+    W["/ticket-work with an issue number"] --> I{Interactive session idle?}
+    I -- Yes --> C{Confirm this issue?}
+    C -- Yes --> V{Fresh read confirms this issue is eligible?}
+    V -- Yes --> A{Session still idle?}
+    A -- Yes --> S[Send this issue to the current Pi session]
+    I -- No --> N[Do not submit work]
+    C -- No --> N
+    V -- No --> N
+    A -- No --> N
 ```
 
 There is no second CLI to learn. The extension runs inside Pi and leaves provider selection and tool permissions with the host session. The public package covers selecting and taking a ticket. It does not install the private portfolio scheduler, supervise idle machines or promise automatic recovery after a crash.
