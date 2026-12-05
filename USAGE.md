@@ -2,7 +2,7 @@
 
 Library consumers may import `settledCalls` from `pi-ticket-launcher/src/settled-calls.mjs` to audit a complete slice of a single owner's tool history. Pass calls `{generation,entry,callId,name}`, completed model tool tasks `{id,owner,assistant,callId,result}`, and result messages `{entry,task,name,callId,isError}`. Numeric IDs share one increasing sequence. It returns the matched evidence or throws on missing, duplicate or inconsistent links; supply **all** records, not just successful calls. This proves bookkeeping only: a failed tool may already have changed external state. It neither authorises work nor starts a session.
 
-Use the criterion-gated `main` branch once the gate is on `main`; the older tagged release has no criterion gate. Remove any older installation of this launcher, review the source, then run these commands from the workspace where you intend to work:
+Use the criterion-gated `main` branch; the older tagged release has no criterion gate. Remove any older installation of this launcher, review the source, then run these commands from the workspace where you intend to work:
 
 ```sh
 pi install git:github.com/jamesdwilson/pi-ticket-launcher@main
@@ -10,7 +10,23 @@ export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
 pi
 ```
 
-Use an existing [review JSON file](#required-criterion-review). Run preview, open, and Pi from the shell with that export; repeat the export in any new shell. To try a checkout of the same gated revision **instead of installing**, start `pi -e /absolute/path/to/pi-ticket-launcher/extensions/tickets.ts` with the same environment. The optional shell helper is described in the README. Use an existing `gh` installation with read access to the GitHub repository and, if specified, its project. Neither command takes a token or changes the session's provider.
+Use an existing [review JSON file](#required-criterion-review). Run preview, open, and Pi from the shell with that export; repeat the export in any new shell. For the user Git install above, invoke the optional helper by its **installed path**, not from a second checkout:
+
+```sh
+launcher="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/github.com/jamesdwilson/pi-ticket-launcher"
+node "$launcher/bin/pi-tickets.mjs" preview example/widgets 3
+node "$launcher/bin/pi-tickets.mjs" open example/widgets 3
+```
+
+`open` starts Pi with `-e` pointing to `extensions/tickets.ts` beside that helper's `bin` directory. The path must identify the same physical extension Pi auto-loads. A separate clone at the same SHA is still a second extension in Pi 1.6.0. If Pi warns about duplicate commands, quit: `/ticket-work` can fall through as model input instead of prompting for confirmation.
+
+### Checkout-only alternative
+
+With **no installed or auto-loaded copy** of this launcher in the active user profile or target project, set `launcher` to the absolute path of your reviewed gated checkout. Keep the inventory export above. From the target project, use the same helper commands above, **or** start `pi -e "$launcher/extensions/tickets.ts"` directly. Do not run `pi install` in this mode.
+
+### In Pi
+
+Use an existing `gh` installation with read access to the GitHub repository and, if specified, its project. Neither command takes a token or changes the session's provider.
 
 - `/ticket-next OWNER/REPO [BOARD]` displays the highest-ranked eligible open issue, or reports that none is eligible. It does not start a turn or reserve the issue.
 - `/ticket-work OWNER/REPO ISSUE [BOARD]` asks for confirmation in an idle interactive session. After confirmation it reads the queue again. Only if that exact issue is eligible does it submit a user request for that issue to the current session. Cancel to submit nothing. It never advances to another ticket.

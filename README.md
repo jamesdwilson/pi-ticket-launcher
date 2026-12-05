@@ -17,7 +17,7 @@ That’s why the launcher shows its reasoning in terms I can check against the b
 
 ## Quick start
 
-Use the criterion-gated `main` branch, not the older ungated release. Once the gate is on `main`, review that source and install it into [Pi](https://github.com/earendil-works/pi). Remove any older installation of the launcher first. From the target project:
+Use the criterion-gated `main` branch, not the older ungated release. Review that source and install it into [Pi](https://github.com/earendil-works/pi). Remove any older installation of the launcher first. From the target project:
 
 ```sh
 pi install git:github.com/jamesdwilson/pi-ticket-launcher@main
@@ -31,16 +31,19 @@ From the matching project checkout, use `/ticket-work OWNER/REPO ISSUE` to take 
 
 ### Optional shell helper
 
-Already in Pi? Skip this part. From a terminal, the helper can print the ranked decision as JSON or bring up Pi interactively. Point it at a checkout of the same gated `main` revision; keep your working directory in the target project.
+Already in Pi? Skip this part. For the user Git install above, run the helper from **the exact checkout Pi installed**. Stay in the target project's working directory and use the same Pi profile:
 
 ```sh
 # In the same shell for preview, open, and the Pi session that open starts:
 export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
-node /path/to/pi-ticket-launcher/bin/pi-tickets.mjs preview OWNER/REPO
-node /path/to/pi-ticket-launcher/bin/pi-tickets.mjs open OWNER/REPO
+launcher="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/github.com/jamesdwilson/pi-ticket-launcher"
+node "$launcher/bin/pi-tickets.mjs" preview OWNER/REPO
+node "$launcher/bin/pi-tickets.mjs" open OWNER/REPO
 ```
 
-Both accept an optional board number. With no eligible ticket, `open` prints the result and exits without starting Pi. Otherwise it shows the selected issue and the command to take it, then opens Pi. Nothing is submitted until you use the command and confirm. Pi's package installer does not place this optional helper on your shell PATH.
+Both accept an optional board number. With no eligible ticket, `open` prints the result and exits without starting Pi. Otherwise it shows the selected issue and the command to take it, then opens Pi. Pi's package installer does not place this helper on your shell PATH.
+
+`open` passes its own checkout's `extensions/tickets.ts` to Pi with `-e`. If Pi also auto-loads the installed extension, a **second clone, even at the same commit**, can cause duplicate registration in Pi 1.6.0: `/ticket-work` can become ordinary model input instead of a command with confirmation. If Pi reports a duplicate, quit without entering `/ticket-work`. To use a separate clone, follow the [checkout-only instructions](USAGE.md#checkout-only-alternative) instead; do not mix the two modes.
 
 Supervisors can opt in to [`pi-tickets review scan` and `review resolve`](USAGE.md#optional-supervisor-review-state) to keep pending review visible across process restarts. An empty launch queue is not proof that review is finished. The review commands never start Pi or grant work.
 
