@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import test from 'node:test';
+import { cliTest } from '../test/cli-fixture.mjs';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/pi-tickets.mjs', import.meta.url));
@@ -16,10 +15,8 @@ const action = {
   at: '2026-01-12T08:00:00Z',
 };
 
-/** @param {import('node:test').TestContext} t Owns the temporary evidence file. */
-async function fixture(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'progress-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+/** @param {string} dir Temporary evidence directory. */
+async function fixture(dir) {
   // Pin only the subprocess clock to test the exact five-hour boundary.
   await writeFile(
     join(dir, 'clock.cjs'),
@@ -30,14 +27,14 @@ async function fixture(t) {
     await writeFile(join(dir, 'input.json'), JSON.stringify(rows));
     return spawnSync(
       process.execPath,
-      ['-r', './clock.cjs', cli, 'progress', repo, 'input.json', ...args],
+      ['--preload', './clock.cjs', cli, 'progress', repo, 'input.json', ...args],
       { cwd: dir, encoding: 'utf8', timeout: 5000, env: { PATH: dir } },
     );
   };
 }
 
-test('first check measures the newest verified repository action, not checks', async (t) => {
-  const run = await fixture(t);
+cliTest('first check measures the newest verified repository action, not checks', async (dir) => {
+  const run = await fixture(dir);
   const ignored = [
     { ...action, kind: 'check', at: '2026-01-12T12:59:00Z' },
     { ...action, repo: 'other/paper-kites', at: 'invalid' },
@@ -74,8 +71,8 @@ test('first check measures the newest verified repository action, not checks', a
   });
 });
 
-test('bad evidence and invalid thresholds never produce an assessment', async (t) => {
-  const run = await fixture(t);
+cliTest('bad evidence and invalid thresholds never produce an assessment', async (dir) => {
+  const run = await fixture(dir);
   for (const row of [
     { ...action, at: '2026-01-12T13:00:00.001Z' },
     { ...action, at: '2025-02-30T00:00:00Z' },

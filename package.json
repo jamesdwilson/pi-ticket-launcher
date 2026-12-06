@@ -28,7 +28,7 @@
     "bin/"
   ],
   "scripts": {
-    "test": "node --test src/*-test.mjs"
+    "test": "bun test ./src/*-test.mjs"
   },
   "bin": {
     "pi-tickets": "./bin/pi-tickets.mjs"

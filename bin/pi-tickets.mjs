@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { choose, gh, pick, readInventories, source } from '../src/picker.mjs';
 import { assessProgress } from '../src/progress.mjs';
 import { readFile } from 'node:fs/promises';

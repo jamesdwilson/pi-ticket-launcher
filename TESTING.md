@@ -8,7 +8,7 @@ The automated unit tests live beside the implementation in [src/](src/). From th
 bun run test
 ```
 
-This runs every `src/*-test.mjs` file using Node's built-in test runner. [GitHub Actions](.github/workflows/ci.yml) runs the same command with Node 24 and Bun on pushes and pull requests. The tests use local fixtures and do not require a GitHub token, a Pi login or a live board.
+This runs every `src/*-test.mjs` file with Bun's test runner. The CLI subprocesses and synthetic `gh` also run on Bun; no Node executable is needed for this suite. [GitHub Actions](.github/workflows/ci.yml) runs the same command on pushes and pull requests. The separate real Pi install check still uses Pi's supported Node runtime. The tests use local fixtures and do not require a GitHub token, a Pi login or a live board.
 
 ### Which file should I open?
 
@@ -19,10 +19,10 @@ This runs every `src/*-test.mjs` file using Node's built-in test runner. [GitHub
 | What happens when GitHub returns incomplete data, a read times out, or a saved ticket becomes ineligible before resume | [picker-fault-test.mjs](src/picker-fault-test.mjs) |
 | Whether separate CLI runs preserve pending review, reject stale resolution, and distinguish a failed read from an empty queue | [review-cli-test.mjs](src/review-cli-test.mjs) (synthetic `gh` and temporary state) |
 
-To run just one file, pass its path to Node. For example:
+To run just one file, pass its path to Bun. For example:
 
 ```sh
-node --test src/commands-test.mjs
+bun test ./src/commands-test.mjs
 ```
 
 The command unit tests call the registered handlers with a stand-in for Pi. The picker tests control the input so that the expected issue or refusal is reproducible.

@@ -31,14 +31,14 @@ From the matching project checkout, use `/ticket-work OWNER/REPO ISSUE` to take 
 
 ### Optional shell helper
 
-Already in Pi? Skip this part. For the user Git install above, run the helper from **the exact checkout Pi installed**. Stay in the target project's working directory and use the same Pi profile:
+Already in Pi? Skip this part. The standalone helper requires Bun on PATH; the extension itself runs in Pi's runtime. For the user Git install above, run the helper from **the exact checkout Pi installed**. Stay in the target project's working directory and use the same Pi profile:
 
 ```sh
 # In the same shell for preview, open, and the Pi session that open starts:
 export PI_TICKET_INVENTORIES=/absolute/path/to/review.json
 launcher="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/github.com/jamesdwilson/pi-ticket-launcher"
-node "$launcher/bin/pi-tickets.mjs" preview OWNER/REPO
-node "$launcher/bin/pi-tickets.mjs" open OWNER/REPO
+bun "$launcher/bin/pi-tickets.mjs" preview OWNER/REPO
+bun "$launcher/bin/pi-tickets.mjs" open OWNER/REPO
 ```
 
 Both accept an optional board number. With no eligible ticket, `open` prints the result and exits without starting Pi. Otherwise it shows the selected issue and the command to take it, then opens Pi. Pi's package installer does not place this helper on your shell PATH.

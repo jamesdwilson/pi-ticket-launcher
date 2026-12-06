@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import test from 'node:test';
+import { cliTest } from '../test/cli-fixture.mjs';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../bin/pi-tickets.mjs', import.meta.url));
@@ -27,14 +26,13 @@ const issue = (number, ...labels) => ({
 /**
  * Run the real CLI against fake gh in a fresh directory for each scenario.
  * Replacing issues.json changes the next read without touching saved review state.
- * @param {import('node:test').TestContext} t Owns cleanup even when assertions fail.
+ * @param {string} dir Isolated PATH: only this Bun and the fixture gh are available.
  */
-async function fixture(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'ticket-review-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+async function fixture(dir) {
+  await symlink(process.execPath, join(dir, 'bun'));
   await writeFile(
     join(dir, 'gh'),
-    `#!/usr/bin/env node
+    `#!/usr/bin/env bun
 const fs = require('node:fs');
 fs.appendFileSync('reads.log', process.argv[2] + '\\n');
 const rows = JSON.parse(fs.readFileSync('issues.json'));
@@ -59,7 +57,7 @@ if (process.argv[2] === 'project') {
       env: {
         ...process.env,
         PI_TICKET_INVENTORIES: join(dir, 'inventories.json'),
-        PATH: `${dir}:${process.env.PATH}`,
+        PATH: dir,
         GH_HOST: args[0] === 'review' ? 'tickets.invalid' : 'github.com',
       },
     });
@@ -120,8 +118,8 @@ function output(result) {
   return JSON.parse(result.stdout);
 }
 
-test('batch compares scopes on one board read and one issue page; the next batch reads again', async (t) => {
-  const f = await fixture(t);
+cliTest('batch compares scopes on one board read and one issue page; the next batch reads again', async (dir) => {
+  const f = await fixture(dir);
   const one = issue(1), two = issue(2);
   const inventories = Object.fromEntries([one, two].map((row) => [row.number, {
     url: row.url, revision: row.updatedAt, complete: true,
@@ -151,8 +149,8 @@ test('batch compares scopes on one board read and one issue page; the next batch
   await assert.rejects(f.state(), { code: 'ENOENT' });
 });
 
-test('batch never emits cached or partial comparisons after source failure', async (t) => {
-  const f = await fixture(t);
+cliTest('batch never emits cached or partial comparisons after source failure', async (dir) => {
+  const f = await fixture(dir);
   await f.set([issue(2)]);
   const saved = output(f.scan());
   assert.equal(output(f.batch()).board.next.id, '2');
@@ -170,8 +168,8 @@ test('batch never emits cached or partial comparisons after source failure', asy
   assert.deepEqual(JSON.parse(await f.state()), saved);
 });
 
-test('CLI refuses a whole-snapshot acknowledgment for missing or stale criterion proof', async (t) => {
-  const f = await fixture(t);
+cliTest('CLI refuses a whole-snapshot acknowledgment for missing or stale criterion proof', async (dir) => {
+  const f = await fixture(dir);
   const row = issue(2);
   const criteria = [
     { id: 'render', state: 'done', evidence: 'artifact#render' },
@@ -200,8 +198,8 @@ test('CLI refuses a whole-snapshot acknowledgment for missing or stale criterion
   assert.equal(output(f.resolve(accounted.token)).status, 'resolved');
 });
 
-test('CLI persists skipped review even with no next ticket, without suppressing independent work', async (t) => {
-  const f = await fixture(t);
+cliTest('CLI persists skipped review even with no next ticket, without suppressing independent work', async (dir) => {
+  const f = await fixture(dir);
   await f.set([issue(1, 'on hold')]);
   const held = output(f.scan());
   assert.equal(held.next, null);
@@ -238,8 +236,8 @@ test('CLI persists skipped review even with no next ticket, without suppressing 
   assert.deepEqual(output(f.scan()), reopened);
 });
 
-test('CLI preserves state on failed reads, distinguishes genuine empty, and rejects old tokens after a round trip', async (t) => {
-  const f = await fixture(t);
+cliTest('CLI preserves state on failed reads, distinguishes genuine empty, and rejects old tokens after a round trip', async (dir) => {
+  const f = await fixture(dir);
   await f.set([]);
   const empty = output(f.scan());
   assert.equal(empty.status, 'clear');
@@ -269,8 +267,8 @@ test('CLI preserves state on failed reads, distinguishes genuine empty, and reje
   assert.equal(output(f.resolve(fresh.token)).status, 'resolved');
 });
 
-test('preview and empty open keep their existing output and do not write review state', async (t) => {
-  const f = await fixture(t);
+cliTest('preview and empty open keep their existing output and do not write review state', async (dir) => {
+  const f = await fixture(dir);
   await f.set([issue(1, 'on hold')]);
   const expected = {
     next: null,

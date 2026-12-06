@@ -14,8 +14,8 @@ Use an existing [review JSON file](#required-criterion-review). Run preview, ope
 
 ```sh
 launcher="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/git/github.com/jamesdwilson/pi-ticket-launcher"
-node "$launcher/bin/pi-tickets.mjs" preview example/widgets 3
-node "$launcher/bin/pi-tickets.mjs" open example/widgets 3
+bun "$launcher/bin/pi-tickets.mjs" preview example/widgets 3
+bun "$launcher/bin/pi-tickets.mjs" open example/widgets 3
 ```
 
 `open` starts Pi with `-e` pointing to `extensions/tickets.ts` beside that helper's `bin` directory. The path must identify the same physical extension Pi auto-loads. A separate clone at the same SHA is still a second extension in Pi 1.6.0. If Pi warns about duplicate commands, quit: `/ticket-work` can fall through as model input instead of prompting for confirmation.
@@ -88,7 +88,7 @@ The comparison neither updates review state nor authorizes a worker. No rows or 
 
 ## Optional supervisor review state
 
-Use the `pi-tickets` npm bin (or replace `pi-tickets` below with `node bin/pi-tickets.mjs` from the package checkout):
+The `pi-tickets` executable requires Bun on PATH. From the package checkout you can replace `pi-tickets` below with `bun bin/pi-tickets.mjs`:
 
 ```sh
 pi-tickets review scan review-state.json example/paper-kites 3
@@ -103,4 +103,4 @@ Copy `TOKEN` from the scan only after reviewing that snapshot. Omit `3` from bot
 
 The guarantee is limited to observed picker inputs and decisions and to state retained across process restarts. This does not track edits the picker cannot see (such as changes to external evidence), changes that happen and revert between reads, or provide a transactional GitHub snapshot. The helper does not grant permission, change GitHub, monitor in the background, or start Pi. `preview` and `open` neither read nor write review state.
 
-From the checkout, run `npm test` to execute the Node tests without GitHub access.
+From the checkout, run `bun run test` to execute the unit suite without GitHub access.

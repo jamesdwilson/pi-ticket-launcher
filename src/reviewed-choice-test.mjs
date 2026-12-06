@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'bun:test';
 import { rank as choose } from './picker.mjs';
 
 // Give every card the same ready status so only the reviewed policy can exclude it.
