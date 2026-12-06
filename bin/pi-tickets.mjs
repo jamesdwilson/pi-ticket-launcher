@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { pick } from '../src/picker.mjs';
+import { choose, gh, pick, readInventories, source } from '../src/picker.mjs';
 import { assessProgress } from '../src/progress.mjs';
 import { readFile } from 'node:fs/promises';
 import { review } from '../src/review.mjs';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const [mode, repo, board, ...extra] = process.argv.slice(2);
 const usage = `Usage: pi-tickets preview|open OWNER/REPO [BOARD]
        pi-tickets progress OWNER/REPO EVIDENCE.json [STALE_MINUTES]
+       pi-tickets review batch OWNER/REPO BOARD ISSUE [ISSUE ...]
        pi-tickets review scan STATE OWNER/REPO [BOARD]
        pi-tickets review resolve STATE OWNER/REPO [BOARD] TOKEN`;
 /**
@@ -43,6 +44,22 @@ try {
       badUsage();
     const evidence = JSON.parse(await readFile(file, 'utf8'));
     const result = assessProgress(target, evidence, Date.now(), Number(minutes));
+    console.log(JSON.stringify(result, null, 2));
+  } else if (mode === 'review' && repo === 'batch') {
+    const [target, project, ...ids] = process.argv.slice(4);
+    if (
+      !project || !validScope(target, project) || !ids.length ||
+      ids.some((id) => !/^[1-9]\d*$/.test(id))
+    ) badUsage();
+    const rows = await source({ cwd: process.cwd(), queue: { repo: target, board: project } },
+      (args) => gh(args, { host: 'github.com' }));
+    const inventories = await readInventories();
+    // Compare the board-wide pick with narrower what-if scopes, not admissions.
+    const result = {
+      board: choose(rows, { inventories }),
+      issues: Object.fromEntries([...new Set(ids)].map((id) =>
+        [id, choose(rows, { allowed: [id], inventories })])),
+    };
     console.log(JSON.stringify(result, null, 2));
   } else if (mode === 'review') {
     const [action, file, target, ...args] = process.argv.slice(3);

@@ -76,6 +76,16 @@ The JSON result separates `observedAt` (this check's clock) from `latestAction` 
 
 This is an observation about the supplied evidence, not a live backlog read, proof of inactivity, or permission to act. It writes no state, contacts no host, and starts no worker.
 
+## Compare board review scopes
+
+```sh
+pi-tickets review batch example/paper-kites 3 17 42
+```
+
+Use this to compare the board-wide pick (`board`) with the result of restricting selection to each requested issue (`issues["17"]`, `issues["42"]`). Each result uses the usual preview fields and criterion gate. Restricting the scope never overrides a hold. The command reads the GitHub.com board, all open issue pages, and the configured criterion inventory once for the batch. These reads are not a transaction. A failed read exits nonzero without printing partial results.
+
+The comparison neither updates review state nor authorizes a worker. No rows or inventories are cached for a later batch, scan, resolve, or work request.
+
 ## Optional supervisor review state
 
 Use the `pi-tickets` npm bin (or replace `pi-tickets` below with `node bin/pi-tickets.mjs` from the package checkout):

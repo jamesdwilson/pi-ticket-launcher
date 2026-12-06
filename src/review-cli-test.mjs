@@ -36,6 +36,7 @@ async function fixture(t) {
     join(dir, 'gh'),
     `#!/usr/bin/env node
 const fs = require('node:fs');
+fs.appendFileSync('reads.log', process.argv[2] + '\\n');
 const rows = JSON.parse(fs.readFileSync('issues.json'));
 if (process.env.GH_HOST !== 'github.com') process.exit(9);
 if (rows === null) { console.error('HTTP 503'); process.exit(1); }
@@ -99,6 +100,8 @@ if (process.argv[2] === 'project') {
     set: (rows) => writeFile(join(dir, 'issues.json'), JSON.stringify(rows)),
     scan,
     resolve,
+    batch: () => call('review', 'batch', repo, '3', '1', '2'),
+    reads: async () => (await readFile(join(dir, 'reads.log'), 'utf8')).trim().split('\n').sort(),
     state: () => readFile(join(dir, 'review.json'), 'utf8'),
     /** @param {unknown} data Reviewed inventories for the next fresh read. */
     inventory: (data) =>
@@ -116,6 +119,56 @@ function output(result) {
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
+
+test('batch compares scopes on one board read and one issue page; the next batch reads again', async (t) => {
+  const f = await fixture(t);
+  const one = issue(1), two = issue(2);
+  const inventories = Object.fromEntries([one, two].map((row) => [row.number, {
+    url: row.url, revision: row.updatedAt, complete: true,
+    criteria: [{ id: 'render', state: 'open' }],
+  }]));
+  await f.set([one, two]);
+  await f.inventory(inventories);
+  const first = output(f.batch());
+  assert.equal(first.board.next.id, '1');
+  assert.equal(first.issues['1'].next.id, '1');
+  assert.deepEqual(first.issues['2'].next, { id: '2', url: two.url, work: ['render'] });
+  assert.deepEqual(await f.reads(), ['api', 'project']);
+
+  await f.set([issue(1, 'on hold'), { ...two, updatedAt: '2024-01-02T00:00:00Z' }]);
+  const changed = output(f.batch());
+  assert.equal(changed.board.next, null);
+  assert.equal(changed.issues['1'].next, null);
+  assert.equal(changed.issues['2'].next, null);
+  assert.deepEqual(changed.board.skipped, [
+    { id: '1', reason: 'on hold' },
+    { id: '2', reason: 'criterion review required' },
+  ]);
+  assert.deepEqual(await f.reads(), ['api', 'api', 'project', 'project']);
+  inventories[2].revision = '2024-01-02T00:00:00Z';
+  await f.inventory(inventories);
+  assert.equal(output(f.batch()).board.next.id, '2');
+  await assert.rejects(f.state(), { code: 'ENOENT' });
+});
+
+test('batch never emits cached or partial comparisons after source failure', async (t) => {
+  const f = await fixture(t);
+  await f.set([issue(2)]);
+  const saved = output(f.scan());
+  assert.equal(output(f.batch()).board.next.id, '2');
+  // Board read succeeds, but the issue page is not safe to select from.
+  await f.set([{ ...issue(2), labels: { totalCount: 1, nodes: [] } }]);
+  const incomplete = f.batch();
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /incomplete dependencies or labels/i);
+  assert.equal(incomplete.stdout, '');
+  await f.set(null);
+  const outage = f.batch();
+  assert.equal(outage.status, 1);
+  assert.match(outage.stderr, /HTTP 503/);
+  assert.equal(outage.stdout, '');
+  assert.deepEqual(JSON.parse(await f.state()), saved);
+});
 
 test('CLI refuses a whole-snapshot acknowledgment for missing or stale criterion proof', async (t) => {
   const f = await fixture(t);
